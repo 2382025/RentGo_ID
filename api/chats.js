@@ -20,7 +20,7 @@ export default async function handler(req,res){
       const {rentalId,text='',photo=null}=req.body||{};
       if(typeof rentalId!=='string'||typeof text!=='string'||text.length>4000||(photo!==null&&(typeof photo!=='string'||photo.length>1_000_000))||(!text.trim()&&!photo))return json(res,400,{error:'Message text or a photo up to 1 MB is required.'});
       const [r]=await sql`SELECT buyer_id,seller_id,status FROM rentals WHERE id=${rentalId}`;
-      if(!r||![r.buyer_id,r.seller_id].includes(user.id)||!['booked','active','completed'].includes(r.status))return json(res,403,{error:'Chat is available to rental participants.'});
+      if(!r||![r.buyer_id,r.seller_id].includes(user.id)||!['booked','active','return_payment_due','return_payment_verification','completed'].includes(r.status))return json(res,403,{error:'Chat is available to rental participants.'});
       const receiverId=user.id===r.buyer_id?r.seller_id:r.buyer_id;
       const id=`c_${randomBytes(16).toString('hex')}`;
       const [message]=await sql`INSERT INTO chat_messages (id,rental_id,sender_id,receiver_id,message_text,photo_url) VALUES (${id},${rentalId},${user.id},${receiverId},${text},${photo}) RETURNING id,rental_id AS "rentalId",sender_id AS "senderId",receiver_id AS "receiverId",message_text AS text,photo_url AS photo,is_read AS read,created_at AS "createdAt"`;

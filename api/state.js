@@ -42,7 +42,7 @@ export default async function handler(req,res){
         continue;
       }
       if(user.role==='admin'){
-        const allowed=['pending_payment','pending_verification','booked','active','completed','cancelled'];
+        const allowed=['pending_payment','pending_verification','booked','active','return_payment_due','return_payment_verification','completed','cancelled'];
         if(!allowed.includes(r.status))continue;
         await sql`UPDATE rentals SET status=${r.status},payment_status=${String(r.paymentStatus||existing.payment_status)},payment_proof_url=${photoOk(r.paymentProofPhoto)?r.paymentProofPhoto:null},payment_submitted_at=${r.paymentSubmittedAt||null},payment_verified_at=${r.paymentVerifiedAt||null},start_time=${r.startTime||null},completed_at=${r.completedAt||null},cancelled_at=${r.cancelledAt||null},cancel_reason=${String(r.cancelReason||'').slice(0,500)},commission=${Math.max(0,Number(r.commission)||0)},commission_paid=${Boolean(r.commissionPaid)},commission_pending=${Boolean(r.commissionPending)},commission_paid_at=${r.commissionPaidAt||null} WHERE id=${r.id}`;
         continue;
@@ -52,12 +52,6 @@ export default async function handler(req,res){
       }else if(user.role==='seller'&&existing.seller_id===user.id&&existing.status!==r.status){
         if(existing.status==='pending_verification'&&r.status==='booked')await sql`UPDATE rentals SET status='booked',payment_status='paid',payment_verified_at=now() WHERE id=${r.id}`;
         else if(existing.status==='booked'&&r.status==='active')await sql`UPDATE rentals SET status='active',start_time=coalesce(${r.startTime||null}::timestamptz,now()) WHERE id=${r.id}`;
-        else if(existing.status==='active'&&r.status==='completed'){
-          const [settings]=await sql`SELECT commission_rate FROM platform_settings WHERE id=1`;
-          const commission=Math.round(Number(existing.total_price)*Number(settings?.commission_rate||0.1));
-          await sql`UPDATE rentals SET status='completed',completed_at=now(),commission=${commission},commission_paid=false,commission_pending=false WHERE id=${r.id}`;
-          await sql`UPDATE users SET balance=balance+${Number(existing.total_price)} WHERE id=${existing.seller_id}`;
-        }
       }else if(user.role==='buyer'&&existing.buyer_id===user.id&&existing.status!==r.status&&r.status==='cancelled'){
         await sql`UPDATE rentals SET status='cancelled',cancelled_at=now(),cancel_reason=${String(r.cancelReason||'').slice(0,500)} WHERE id=${r.id} AND status IN ('pending_payment','pending_verification','booked')`;
       }

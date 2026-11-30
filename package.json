@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vercel dev",
+    "dev": "node node_modules/vercel/dist/vc.js dev --yes",
     "seed:admin": "node scripts/seed-admin.js"
   },
   "dependencies": {

@@ -62,6 +62,18 @@ CREATE TABLE IF NOT EXISTS rentals (
 );
 ALTER TABLE rentals ADD COLUMN IF NOT EXISTS duration_unit text NOT NULL DEFAULT 'hour';
 ALTER TABLE rentals ADD COLUMN IF NOT EXISTS duration_value integer NOT NULL DEFAULT 1;
+ALTER TABLE rentals ADD COLUMN IF NOT EXISTS scheduled_delivery_at timestamptz;
+ALTER TABLE rentals ADD COLUMN IF NOT EXISTS overtime_hours integer NOT NULL DEFAULT 0;
+ALTER TABLE rentals ADD COLUMN IF NOT EXISTS overtime_amount bigint NOT NULL DEFAULT 0;
+ALTER TABLE rentals ADD COLUMN IF NOT EXISTS overtime_payment_status text NOT NULL DEFAULT 'not_due';
+ALTER TABLE rentals ADD COLUMN IF NOT EXISTS overtime_payment_proof text;
+ALTER TABLE rentals ADD COLUMN IF NOT EXISTS overtime_payment_submitted_at timestamptz;
+ALTER TABLE rentals ADD COLUMN IF NOT EXISTS overtime_payment_verified_at timestamptz;
+ALTER TABLE rentals ADD COLUMN IF NOT EXISTS return_confirmed_at timestamptz;
+ALTER TABLE rentals DROP CONSTRAINT IF EXISTS rentals_status_check;
+ALTER TABLE rentals ADD CONSTRAINT rentals_status_check CHECK (status IN ('pending_payment', 'pending_verification', 'booked', 'active', 'return_payment_due', 'return_payment_verification', 'completed', 'cancelled'));
+ALTER TABLE rentals DROP CONSTRAINT IF EXISTS rentals_overtime_payment_status_check;
+ALTER TABLE rentals ADD CONSTRAINT rentals_overtime_payment_status_check CHECK (overtime_payment_status IN ('not_due', 'unpaid', 'pending', 'paid', 'rejected'));
 UPDATE rentals SET duration_value=duration_hours
   WHERE duration_unit='hour' AND duration_value=1 AND duration_hours>1;
 CREATE INDEX IF NOT EXISTS rentals_buyer_created_idx ON rentals (buyer_id, created_at DESC);

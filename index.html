@@ -702,6 +702,9 @@ function formatDate(iso){
   const d=new Date(iso);
   return d.toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
 }
+function localDateTimeValue(date){
+  return new Date(date.getTime()-date.getTimezoneOffset()*60000).toISOString().slice(0,16);
+}
 function formatRentalDuration(r){
   const unit=r.durationUnit==='day'?'hari':'jam';
   const value=Number(r.durationValue)||Number(r.durationHours)||1;
@@ -1172,7 +1175,7 @@ function renderBuyer(){
   attachChatButtons();
 }
 function renderBuyerBrowse(){
-  const myActive=state.rentals.filter(r=>r.buyerId===state.currentUser.id&&(r.status==='booked'||r.status==='active'||r.status==='pending_verification'||r.status==='pending_payment'));
+  const myActive=state.rentals.filter(r=>r.buyerId===state.currentUser.id&&(r.status==='booked'||r.status==='active'||r.status==='pending_verification'||r.status==='pending_payment'||r.status==='return_payment_due'||r.status==='return_payment_verification'));
   const available=state.motors.filter(m=>m.isOpen&&!m.adminBlocked&&!isUserSuspended(m.sellerId)&&!isMotorRented(m.id));
   let filtered=available;
   if(state.searchQuery){
@@ -1261,6 +1264,7 @@ function renderActiveRentalBanner(r){
         <div class="active-rental-info">
           <h3><i class="fa-solid fa-hourglass-half" style="color:#fcd34d;margin-right:8px"></i>Lunas (Escrow) — Menunggu Pengambilan</h3>
           <p>${esc(motor.name)} · ${formatDate(r.createdAt)} · ${formatRentalDuration(r)}</p>
+          ${r.scheduledDeliveryAt?`<p style="margin-top:4px"><i class="fa-solid fa-truck"></i> Dijadwalkan diantar ${formatDate(r.scheduledDeliveryAt)}</p>`:''}
           <p style="margin-top:4px"><i class="fa-solid fa-location-dot"></i> ${esc(motor.location)} — ${esc(motor.locationDetail)}</p>
           <p style="margin-top:4px">Seller akan mengonfirmasi saat motor diserahkan.</p>
         </div>
@@ -1269,6 +1273,10 @@ function renderActiveRentalBanner(r){
         </div>
       </div>
     `;
+  }
+
+  if(r.status==='return_payment_due'||r.status==='return_payment_verification'){
+    return `<div class="active-rental verify"><div class="active-rental-info"><h3>Motor sudah dikembalikan · ${esc(motor.name)}</h3><p>${r.status==='return_payment_due'?`Tagihan tambahan keterlambatan ${r.overtimeHours||0} jam: <strong>${rupiah(r.overtimeAmount||0)}</strong>.`:'Bukti pembayaran tambahan sedang diverifikasi seller.'}</p></div><div class="active-rental-actions">${r.status==='return_payment_due'?`<button class="btn btn-primary btn-sm" data-overtime-pay="${r.id}"><i class="fa-solid fa-qrcode"></i> Bayar Tagihan</button>`:''}<button class="btn btn-secondary btn-sm" data-open-chat="${r.id}"><i class="fa-solid fa-comments"></i> Chat Seller</button></div></div>`;
   }
 
   const endTime=new Date(r.startTime).getTime()+r.durationHours*3600*1000;
@@ -1286,7 +1294,7 @@ function renderActiveRentalBanner(r){
       </div>
       <div class="active-rental-actions">
         <button class="btn btn-secondary btn-sm" data-open-chat="${r.id}"><i class="fa-solid fa-comments"></i> Chat</button>
-        <button class="btn btn-success btn-sm" data-return="${r.id}"><i class="fa-solid fa-flag-checkered"></i> Selesai</button>
+        <span class="text-xs text-muted">Pengembalian dikonfirmasi seller</span>
       </div>
     </div>
   `;
@@ -1308,6 +1316,8 @@ function renderBuyerHistory(){
         if(r.status==='pending_payment') { cls='overdue'; icon='fa-clock'; text='Belum Bayar'; }
         else if(r.status==='pending_verification') { cls='verify'; icon='fa-shield-halved'; text='Verifikasi Pembayaran'; }
         else if(r.status==='booked') { cls='pending'; icon='fa-hourglass-half'; text='Menunggu Diambil'; }
+        else if(r.status==='return_payment_due') { cls='overdue'; icon='fa-money-bill-wave'; text='Tagihan Tambahan'; }
+        else if(r.status==='return_payment_verification') { cls='verify'; icon='fa-shield-halved'; text='Verifikasi Denda'; }
         else if(r.status==='cancelled') { cls='overdue'; icon='fa-ban'; text='Dibatalkan'; }
         else if(r.status==='active') { cls=overdue?'overdue':'active'; icon=overdue?'fa-triangle-exclamation':'fa-clock'; text=overdue?'Terlambat':'Aktif'; }
         
@@ -1319,10 +1329,14 @@ function renderBuyerHistory(){
               <h4>${esc(motor?motor.name:'Motor')}</h4>
               <p>${esc(seller?.storeName||'Toko Rental')} · ${formatDate(r.createdAt)}</p>
               <p>${formatRentalDuration(r)} · QRIS</p>
+              ${r.scheduledDeliveryAt?`<p>Jadwal diantar: ${formatDate(r.scheduledDeliveryAt)}</p>`:''}
             </div>
             <div class="history-meta">
-              <div class="price">${rupiah(r.totalPrice)}</div>
+              <div class="price">${rupiah(r.totalPrice+(Number(r.overtimeAmount)||0))}</div>
               <div class="date">${text}</div>
+              ${r.overtimeAmount>0?`<div class="text-xs text-muted mt-2">Denda ${r.overtimeHours} jam: ${rupiah(r.overtimeAmount)}</div>`:''}
+              ${r.status==='return_payment_due'?`<button class="btn btn-primary btn-xs mt-2" data-overtime-pay="${r.id}"><i class="fa-solid fa-qrcode"></i> Bayar Tambahan</button>`:''}
+              ${r.status==='return_payment_verification'?`<div class="text-xs text-muted mt-2">Bukti tambahan menunggu verifikasi seller</div>`:''}
               ${r.status==='completed'&&!hasReview?`<button class="btn btn-primary btn-xs mt-2" data-review="${r.id}"><i class="fa-solid fa-star"></i> Rating</button>`:''}
               ${r.status==='completed'&&hasReview?`<div class="text-xs text-muted mt-2"><i class="fa-solid fa-check"></i> Sudah diulas</div>`:''}
             </div>
@@ -1351,7 +1365,7 @@ function renderChatList(){
     const motor=state.motors.find(m=>m.id===r.motorId);
     return {rental:r,other,motor,lastMsg,unread,hasChat:chats.length>0};
   })
-  .filter(c=>c.hasChat||c.rental.status==='active'||c.rental.status==='booked')
+  .filter(c=>c.hasChat||c.rental.status==='active'||c.rental.status==='booked'||c.rental.status==='return_payment_due'||c.rental.status==='return_payment_verification')
   .sort((a,b)=>{
     const ta=a.lastMsg?new Date(a.lastMsg.createdAt).getTime():new Date(a.rental.createdAt).getTime();
     const tb=b.lastMsg?new Date(b.lastMsg.createdAt).getTime():new Date(b.rental.createdAt).getTime();
@@ -1432,6 +1446,7 @@ function renderSellerDashboard(){
   const active=myRentals.filter(r=>r.status==='active');
   const booked=myRentals.filter(r=>r.status==='booked');
   const pendingVerify=myRentals.filter(r=>r.status==='pending_verification');
+  const overtimeVerify=myRentals.filter(r=>r.status==='return_payment_verification');
   const completed=myRentals.filter(r=>r.status==='completed');
   
   // Hitung total pendapatan bersih
@@ -1491,6 +1506,8 @@ function renderSellerDashboard(){
       }).join('')}
     `:''}
 
+    ${overtimeVerify.length>0?`<h3 style="margin:16px 0 12px;font-size:14px;color:var(--warning)">Verifikasi Pembayaran Keterlambatan</h3>${overtimeVerify.map(r=>{const motor=state.motors.find(m=>m.id===r.motorId);const buyer=state.users.find(u=>u.id===r.buyerId);return `<div class="active-rental verify" style="margin-bottom:12px"><div class="active-rental-info"><h3>${esc(motor?.name||'Motor')} · ${esc(buyer?.name||'Buyer')}</h3><p>${r.overtimeHours} jam tambahan · <strong>${rupiah(r.overtimeAmount)}</strong></p></div><div class="active-rental-actions"><button class="btn btn-primary btn-sm" data-verify-overtime="${r.id}"><i class="fa-solid fa-eye"></i> Cek Bukti</button></div></div>`;}).join('')}`:''}
+
     ${booked.length>0?`
       <h3 style="margin-bottom:12px;font-size:14px;margin-top:16px">Lunas (Escrow) - Menunggu Pengambilan</h3>
       ${booked.map(r=>{
@@ -1502,6 +1519,7 @@ function renderSellerDashboard(){
               <h3>${esc(motor?.name||'Motor')} — ${esc(buyer?.name||'Buyer')}</h3>
               <p><i class="fa-solid fa-phone"></i> ${esc(buyer?.phone||'-')} · ${formatRentalDuration(r)}</p>
               <p style="margin-top:4px">Dana di Escrow: <strong>${rupiah(r.totalPrice)}</strong></p>
+              ${r.scheduledDeliveryAt?`<p style="margin-top:4px"><i class="fa-solid fa-truck"></i> Jadwal diantar: <strong>${formatDate(r.scheduledDeliveryAt)}</strong></p>`:''}
             </div>
             <div class="active-rental-actions">
               <button class="btn btn-success btn-sm" data-confirm-pickup="${r.id}"><i class="fa-solid fa-check"></i> Konfirmasi</button>
@@ -1574,7 +1592,7 @@ function renderSellerMotors(){
 }
 
 function renderSellerRentals(){
-  const my=state.rentals.filter(r=>r.sellerId===state.currentUser.id&&(r.status==='active'||r.status==='booked'||r.status==='pending_verification'));
+  const my=state.rentals.filter(r=>r.sellerId===state.currentUser.id&&(r.status==='active'||r.status==='booked'||r.status==='pending_verification'||r.status==='return_payment_due'||r.status==='return_payment_verification'));
   if(my.length===0)return`<div class="page-title"><h1>Rental Aktif</h1><p>Motor yang sedang disewa pelanggan.</p></div><div class="empty"><i class="fa-solid fa-clock"></i><h3>Tidak ada rental aktif</h3><p>Semua motor kamu sedang tersedia.</p></div>`;
   return `
     <div class="page-title"><h1>Rental Aktif</h1><p>Motor yang sedang disewa pelanggan.</p></div>
@@ -1596,6 +1614,9 @@ function renderSellerRentals(){
         `;
       }
 
+      if(r.status==='return_payment_verification')return `<div class="active-rental verify" style="margin-bottom:12px"><div class="active-rental-info"><h3>${esc(motor?.name||'Motor')} · ${esc(buyer?.name||'Buyer')}</h3><p>Motor sudah dikembalikan. Verifikasi keterlambatan ${r.overtimeHours} jam: <strong>${rupiah(r.overtimeAmount)}</strong>.</p></div><div class="active-rental-actions"><button class="btn btn-primary btn-sm" data-verify-overtime="${r.id}"><i class="fa-solid fa-eye"></i> Cek Bukti</button></div></div>`;
+      if(r.status==='return_payment_due')return `<div class="active-rental verify" style="margin-bottom:12px"><div class="active-rental-info"><h3>${esc(motor?.name||'Motor')} · ${esc(buyer?.name||'Buyer')}</h3><p>Motor sudah dikembalikan. Menunggu pembayaran tambahan ${r.overtimeHours} jam sebesar <strong>${rupiah(r.overtimeAmount)}</strong>.</p></div><div class="active-rental-actions"><button class="btn btn-secondary btn-sm" data-open-chat="${r.id}"><i class="fa-solid fa-comments"></i> Chat</button></div></div>`;
+
       if(r.status==='booked'){
         return `
           <div class="active-rental pending" style="margin-bottom:12px">
@@ -1603,6 +1624,7 @@ function renderSellerRentals(){
               <h3>${esc(motor?.name||'Motor')} — ${esc(buyer?.name||'Buyer')}</h3>
               <p><i class="fa-solid fa-phone"></i> ${esc(buyer?.phone||'-')} · ${formatRentalDuration(r)}</p>
               <p style="margin-top:4px">Escrow: ${rupiah(r.totalPrice)}</p>
+              ${r.scheduledDeliveryAt?`<p style="margin-top:4px"><i class="fa-solid fa-truck"></i> Jadwal diantar: <strong>${formatDate(r.scheduledDeliveryAt)}</strong></p>`:''}
             </div>
             <div class="active-rental-actions">
               <button class="btn btn-success btn-sm" data-confirm-pickup="${r.id}"><i class="fa-solid fa-check"></i> Konfirmasi</button>
@@ -1831,14 +1853,17 @@ function attachSellerHandlers(){
   document.querySelectorAll('[data-verify-pay]').forEach(btn=>{
     btn.onclick=()=>openVerifyBuyerPaymentModal(btn.dataset.verifyPay);
   });
+  document.querySelectorAll('[data-verify-overtime]').forEach(btn=>{
+    btn.onclick=()=>openVerifyOvertimePaymentModal(btn.dataset.verifyOvertime);
+  });
 }
 
 function attachActionButtons(){
   document.querySelectorAll('[data-confirm-pickup]').forEach(btn=>{btn.onclick=(e)=>{e.stopPropagation();confirmPickup(btn.dataset.confirmPickup);};});
-  document.querySelectorAll('[data-return]').forEach(btn=>{btn.onclick=(e)=>{e.stopPropagation();confirmReturn(btn.dataset.return);};});
-  document.querySelectorAll('[data-confirm-return]').forEach(btn=>{btn.onclick=(e)=>{e.stopPropagation();confirmReturn(btn.dataset.confirmReturn);};});
+  document.querySelectorAll('[data-confirm-return]').forEach(btn=>{btn.onclick=(e)=>{e.stopPropagation();if(state.currentUser?.role==='seller')confirmReturn(btn.dataset.confirmReturn);};});
   document.querySelectorAll('[data-review]').forEach(btn=>{btn.onclick=(e)=>{e.stopPropagation();openReviewModal(btn.dataset.review);};});
   document.querySelectorAll('[data-pay]').forEach(btn=>{btn.onclick=(e)=>{e.stopPropagation();openPaymentModal(btn.dataset.pay);};});
+  document.querySelectorAll('[data-overtime-pay]').forEach(btn=>{btn.onclick=(e)=>{e.stopPropagation();openOvertimePaymentModal(btn.dataset.overtimePay);};});
   document.querySelectorAll('[data-cancel]').forEach(btn=>{btn.onclick=async(e)=>{
     e.stopPropagation();
     if(confirm('Batalkan pesanan ini?')){
@@ -1861,7 +1886,7 @@ function applyRentalUpdate(rental){
   if(index<0)state.rentals.unshift(rental);
   else state.rentals[index]={...state.rentals[index],...rental};
   if(state.currentUser?.role==='seller'&&rental.status==='completed'){
-    const updatedUser={...state.currentUser,balance:(Number(state.currentUser.balance)||0)+Number(rental.totalPrice||0)};
+    const updatedUser={...state.currentUser,balance:(Number(state.currentUser.balance)||0)+Number(rental.totalPrice||0)+Number(rental.overtimeAmount||0)};
     state.currentUser=updatedUser;
     state.users=state.users.map(user=>user.id===updatedUser.id?updatedUser:user);
   }
@@ -1887,6 +1912,7 @@ async function confirmPickup(rentalId){
 }
 
 async function confirmReturn(rentalId){
+  if(state.currentUser?.role!=='seller')return;
   const r=state.rentals.find(x=>x.id===rentalId);
   if(!r||r.status!=='active')return;
   if(!confirm('Konfirmasi motor telah dikembalikan dengan baik?'))return;
@@ -1895,11 +1921,14 @@ async function confirmReturn(rentalId){
   let result;
   try{result=await apiRequest('/api/rentals',{method:'PATCH',body:JSON.stringify({id:r.id,action:'return'})});applyRentalUpdate(result.rental);}catch(error){if(button){button.disabled=false;button.innerHTML='<i class="fa-solid fa-flag-checkered"></i> Selesai';}toast(error.message,'error');return;}
   const motor=state.motors.find(m=>m.id===r.motorId);
-  pushNotif(r.buyerId,'payment','Rental Selesai',`Terima kasih! Rental ${motor?.name||'motor'} selesai. Jangan lupa beri rating.`,r.id);
-  pushNotif(r.sellerId,'payment','Rental Selesai',`Dana telah masuk ke Saldo Bersih Anda. Tagihan komisi ${Math.round(COMMISSION_RATE*100)}% telah ditambahkan ke Dashboard.`,r.id);
-  toast(state.currentUser?.role==='seller'
-    ?'Rental selesai. Tagihan komisi tersedia di dashboard seller.'
-    :'Rental selesai. Terima kasih telah menggunakan RentGo.','success');
+  if(result.rental.status==='return_payment_due'){
+    pushNotif(r.buyerId,'payment','Tagihan Keterlambatan',`Motor ${motor?.name||'sewaan'} telah dikembalikan. Bayar tambahan ${result.rental.overtimeHours} jam sebesar ${rupiah(result.rental.overtimeAmount)}.`,r.id);
+    toast(`Motor dikembalikan. Buyer perlu membayar ${rupiah(result.rental.overtimeAmount)} untuk keterlambatan.`,'warning');
+  }else{
+    pushNotif(r.buyerId,'payment','Rental Selesai',`Rental ${motor?.name||'motor'} selesai. Silakan beri rating.`,r.id);
+    pushNotif(r.sellerId,'payment','Rental Selesai',`Dana rental masuk. Tagihan komisi ${Math.round(COMMISSION_RATE*100)}% tersedia di dashboard.`,r.id);
+    toast('Rental selesai. Tagihan komisi tersedia di dashboard seller.','success');
+  }
   render();
 }
 
@@ -2084,6 +2113,32 @@ function openVerifyBuyerPaymentModal(rentalId) {
   };
 }
 
+function openOvertimePaymentModal(rentalId){
+  const r=state.rentals.find(item=>item.id===rentalId);
+  if(!r||r.status!=='return_payment_due'||state.currentUser?.id!==r.buyerId)return;
+  const seller=state.users.find(user=>user.id===r.sellerId);
+  let proofPhoto='';
+  const overlay=document.createElement('div');overlay.className='modal-overlay';
+  overlay.innerHTML=`<div class="modal" style="max-width:440px"><div class="modal-header"><h3>Pembayaran Tambahan</h3><button class="modal-close"><i class="fa-solid fa-xmark"></i></button></div><div class="modal-body"><p>Durasi tambahan: <strong>${r.overtimeHours} jam</strong></p><p style="margin:8px 0 16px">Total tagihan: <strong style="color:var(--primary);font-size:22px">${rupiah(r.overtimeAmount)}</strong></p>${seller?.qrisPhoto?`<img src="${seller.qrisPhoto}" alt="QRIS seller" style="max-width:220px;max-height:220px;object-fit:contain;display:block;margin:0 auto 16px">`:''}<label class="photo-upload" for="overtimeProofInput" style="display:block"><i class="fa-solid fa-camera"></i><div class="text">Pilih bukti transfer</div><div class="sub">JPG/PNG maks. 1 MB setelah dikompres</div></label><input type="file" id="overtimeProofInput" accept="image/*" class="hidden"><div id="overtimeProofPreview" style="margin-top:12px"></div></div><div class="modal-footer"><button class="btn btn-secondary modal-close-btn">Batal</button><button class="btn btn-primary" id="sendOvertimeProof" disabled><i class="fa-solid fa-paper-plane"></i> Kirim Bukti</button></div></div>`;
+  document.body.appendChild(overlay);
+  overlay.querySelectorAll('.modal-close,.modal-close-btn').forEach(button=>button.onclick=()=>overlay.remove());
+  overlay.onclick=event=>{if(event.target===overlay)overlay.remove();};
+  const input=overlay.querySelector('#overtimeProofInput');
+  input.onchange=async()=>{const file=input.files?.[0];if(!file)return;try{proofPhoto=await imageDataForApi(file);overlay.querySelector('#overtimeProofPreview').innerHTML=`<img src="${proofPhoto}" alt="Bukti transfer" style="max-width:100%;max-height:220px;border-radius:10px">`;overlay.querySelector('#sendOvertimeProof').disabled=false;}catch(error){toast(error.message,'error');}};
+  overlay.querySelector('#sendOvertimeProof').onclick=async buttonEvent=>{const button=buttonEvent.currentTarget;button.disabled=true;button.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Mengirim...';try{const result=await apiRequest('/api/rentals',{method:'PATCH',body:JSON.stringify({id:r.id,action:'submitOvertimeProof',value:proofPhoto})});applyRentalUpdate(result.rental);}catch(error){button.disabled=false;button.innerHTML='<i class="fa-solid fa-paper-plane"></i> Kirim Bukti';toast(error.message,'error');return;}pushNotif(r.sellerId,'payment','Bukti Pembayaran Tambahan',`${state.currentUser.name} mengirim bukti pembayaran tambahan ${rupiah(r.overtimeAmount)}.`,r.id);overlay.remove();toast('Bukti pembayaran tambahan berhasil dikirim.','success');render();};
+}
+
+function openVerifyOvertimePaymentModal(rentalId){
+  const r=state.rentals.find(item=>item.id===rentalId);
+  if(!r||r.status!=='return_payment_verification'||state.currentUser?.id!==r.sellerId)return;
+  const overlay=document.createElement('div');overlay.className='modal-overlay';
+  overlay.innerHTML=`<div class="modal" style="max-width:440px"><div class="modal-header"><h3>Verifikasi Denda Keterlambatan</h3><button class="modal-close"><i class="fa-solid fa-xmark"></i></button></div><div class="modal-body" style="text-align:center"><p>${r.overtimeHours} jam tambahan · Tagihan <strong>${rupiah(r.overtimeAmount)}</strong></p>${r.overtimePaymentProofPhoto?`<img src="${r.overtimePaymentProofPhoto}" alt="Bukti transfer" style="max-width:100%;max-height:360px;border-radius:12px;margin:14px auto">`:`<p class="text-muted">Bukti pembayaran tidak tersedia.</p>`}<p class="text-xs text-muted">Pastikan nominal pada bukti sesuai dengan tagihan.</p></div><div class="modal-footer" style="flex-direction:column"><button class="btn btn-success btn-block" id="approveOvertime"><i class="fa-solid fa-check-double"></i> Verifikasi Lunas</button><button class="btn btn-danger btn-block" id="rejectOvertime"><i class="fa-solid fa-xmark"></i> Tolak Bukti</button><button class="btn btn-secondary btn-block modal-close-btn">Tutup</button></div></div>`;
+  document.body.appendChild(overlay);overlay.querySelectorAll('.modal-close,.modal-close-btn').forEach(button=>button.onclick=()=>overlay.remove());overlay.onclick=event=>{if(event.target===overlay)overlay.remove();};
+  const submit=async(action,button)=>{button.disabled=true;button.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Memproses...';try{const result=await apiRequest('/api/rentals',{method:'PATCH',body:JSON.stringify({id:r.id,action})});applyRentalUpdate(result.rental);}catch(error){button.disabled=false;toast(error.message,'error');return;}if(action==='verifyOvertimePayment')pushNotif(r.buyerId,'payment','Pembayaran Tambahan Terverifikasi','Pembayaran keterlambatan telah diverifikasi. Rental selesai. Silakan beri ulasan.',r.id);else pushNotif(r.buyerId,'danger','Bukti Pembayaran Tambahan Ditolak','Seller menolak bukti pembayaran tambahan. Silakan unggah ulang bukti yang sesuai.',r.id);overlay.remove();toast(action==='verifyOvertimePayment'?'Pembayaran tambahan diverifikasi.':'Bukti ditolak, buyer dapat mengirim ulang.','success');render();};
+  overlay.querySelector('#approveOvertime').onclick=event=>submit('verifyOvertimePayment',event.currentTarget);
+  overlay.querySelector('#rejectOvertime').onclick=event=>submit('rejectOvertimePayment',event.currentTarget);
+}
+
 function openQrisUploadForm() {
   const u = state.users.find(x => x.id === state.currentUser.id);
   let photoData = u.qrisPhoto || '';
@@ -2164,6 +2219,9 @@ function openMotorDetail(motorId){
   const stats=getMotorRating(m.id);
   const reviews=state.reviews.filter(rv=>rv.motorId===m.id).sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt));
   let selectedDuration=1;
+  const deliveryDefault=new Date(Date.now()+60*60*1000);
+  deliveryDefault.setMinutes(Math.ceil(deliveryDefault.getMinutes()/5)*5,0,0);
+  const deliveryDefaultValue=localDateTimeValue(deliveryDefault);
   
   const overlay=document.createElement('div');
   overlay.className='modal-overlay';
@@ -2206,6 +2264,7 @@ function openMotorDetail(motorId){
           <div class="duration-picker" id="durationPicker">
             ${[1,2,3,5,8,24].map(h=>`<button type="button" class="duration-opt ${h===1?'active':''}" data-unit="hour" data-value="${h}">${h} jam</button>`).join('')}
           </div>
+          <div class="form-group" style="margin-top:16px"><label for="scheduledDeliveryAt">Jadwal motor diantar</label><input type="datetime-local" id="scheduledDeliveryAt" min="${localDateTimeValue(new Date())}" value="${deliveryDefaultValue}" required><small style="color:var(--muted)">Pilih waktu pengantaran yang disepakati dengan seller.</small></div>
           <div class="section-title">Metode Pembayaran</div>
           <div class="payment-list">
             <div class="payment-opt active" style="cursor:default">
@@ -2295,10 +2354,12 @@ function openMotorDetail(motorId){
   const bookBtn=document.getElementById('bookBtn');
   if(bookBtn){
     bookBtn.onclick=async()=>{
+      const deliveryInput=document.getElementById('scheduledDeliveryAt');
+      if(!deliveryInput?.value||new Date(deliveryInput.value).getTime()<=Date.now()){toast('Pilih jadwal pengantaran di waktu mendatang.','error');return;}
       bookBtn.disabled=true;
       bookBtn.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Membuat pesanan...';
       let rental;
-      try{const result=await apiRequest('/api/rentals',{method:'POST',body:JSON.stringify({motorId:m.id,durationUnit:selectedUnit,durationValue:selectedDuration,paymentMethod:'QRIS'})});rental=result.rental;applyRentalUpdate(rental);}
+      try{const result=await apiRequest('/api/rentals',{method:'POST',body:JSON.stringify({motorId:m.id,durationUnit:selectedUnit,durationValue:selectedDuration,scheduledDeliveryAt:new Date(deliveryInput.value).toISOString(),paymentMethod:'QRIS'})});rental=result.rental;applyRentalUpdate(rental);}
       catch(error){bookBtn.disabled=false;bookBtn.innerHTML='<i class="fa-solid fa-qrcode"></i> Lanjut ke Pembayaran';toast(error.message,'error');return;}
       overlay.remove();
       
@@ -3177,6 +3238,8 @@ const RENTAL_STATUS={
   pending_verification:['Verifikasi Bayar','blue'],
   booked:['Lunas · Menunggu Diambil','amber'],
   active:['Sedang Disewa','green'],
+  return_payment_due:['Menunggu Denda','red'],
+  return_payment_verification:['Verifikasi Denda','blue'],
   completed:['Selesai','green'],
   cancelled:['Dibatalkan','gray']
 };
@@ -3674,7 +3737,7 @@ function renderAdminRentals(){
   });
   return `
     <div class="page-title"><h1>Transaksi</h1><p>Seluruh pemesanan di platform (${state.rentals.length}).</p></div>
-    ${filterTabsHtml('rentalFilter',ui.rentalFilter,[['all','Semua'],['pending_payment','Belum Bayar'],['pending_verification','Verifikasi'],['booked','Lunas'],['active','Aktif'],['completed','Selesai'],['cancelled','Batal']])}
+    ${filterTabsHtml('rentalFilter',ui.rentalFilter,[['all','Semua'],['pending_payment','Belum Bayar'],['pending_verification','Verifikasi'],['booked','Lunas'],['active','Aktif'],['return_payment_due','Menunggu Denda'],['return_payment_verification','Verifikasi Denda'],['completed','Selesai'],['cancelled','Batal']])}
     <div class="adm-actions-bar">
       ${searchBoxHtml('rentalQ','Cari motor, penyewa, penyedia...')}
       <button class="btn-export" data-adm="exportRentals"><i class="fa-solid fa-file-csv"></i> Export CSV</button>
@@ -3718,6 +3781,9 @@ function openAdminRentalDetail(id){
       <div class="kv"><span>Total</span><span>${rupiah(r.totalPrice)}</span></div>
       <div class="kv"><span>Dibuat</span><span>${formatDate(r.createdAt)}</span></div>
       ${r.startTime?`<div class="kv"><span>Mulai</span><span>${formatDate(r.startTime)}</span></div>`:''}
+      ${r.scheduledDeliveryAt?`<div class="kv"><span>Jadwal diantar</span><span>${formatDate(r.scheduledDeliveryAt)}</span></div>`:''}
+      ${r.overtimeAmount>0?`<div class="kv"><span>Keterlambatan</span><span>${r.overtimeHours} jam · ${rupiah(r.overtimeAmount)} (${r.overtimePaymentStatus})</span></div>`:''}
+      ${r.overtimePaymentProofPhoto?`<div class="section-title" style="margin-top:14px">Bukti Pembayaran Tambahan</div><img class="proof-img" src="${r.overtimePaymentProofPhoto}" onclick="openLightbox(this.src)">`:''}
       ${r.completedAt?`<div class="kv"><span>Selesai</span><span>${formatDate(r.completedAt)}</span></div>`:''}
       ${r.status==='completed'?`<div class="kv"><span>Komisi platform</span><span>${rupiah(r.commission||0)} — ${r.commissionPaid?'Lunas':r.commissionPending?'Menunggu verifikasi':'Belum dibayar'}</span></div>`:''}
       ${r.status==='cancelled'?`<div class="kv"><span>Alasan batal</span><span>${esc(r.cancelReason||'-')}</span></div>`:''}
