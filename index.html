@@ -64,8 +64,9 @@ body.dark .chat-bubble.other{background:#334155;color:var(--text)}
 .auth-features{z-index:1;display:flex;flex-direction:column;gap:14px}
 .auth-feature{display:flex;align-items:center;gap:12px;font-size:14px}
 .auth-feature i{width:32px;height:32px;background:rgba(255,255,255,.15);border-radius:8px;display:flex;align-items:center;justify-content:center}
-.auth-right{display:flex;align-items:center;justify-content:center;padding:40px 20px;overflow-y:auto;max-height:100vh}
+.auth-right{display:flex;align-items:flex-start;justify-content:center;padding:40px 20px;overflow:visible;min-height:100vh}
 .auth-form{width:100%;max-width:420px}
+.auth-right .auth-form{margin-block:auto}
 .auth-form h2{font-size:26px;margin-bottom:6px}
 .auth-form .sub{color:var(--muted);font-size:14px;margin-bottom:24px}
 .form-group{margin-bottom:14px}
@@ -509,6 +510,11 @@ body.dark .adm-card{background:#1e293b;color:var(--text)}
 }
 
 /* RESPONSIVE */
+@media (min-width:769px) and (max-width:1100px){
+  .auth-left{padding:40px 32px}
+  .auth-hero h1{font-size:clamp(30px,4vw,42px)}
+  .auth-right{padding:32px 24px}
+}
 @media (max-width:768px){
   .auth-wrap{grid-template-columns:1fr;grid-template-rows:auto 1fr;align-content:start;background:var(--bg)}
   .auth-left{display:flex;min-height:0;padding:22px 20px 18px;gap:16px;justify-content:flex-start;border-radius:0 0 22px 22px}
@@ -522,6 +528,7 @@ body.dark .adm-card{background:#1e293b;color:var(--text)}
   .auth-feature i{width:27px;height:27px;flex:0 0 27px;font-size:12px}
   .auth-right{padding:24px 18px;overflow:visible;max-height:none;align-items:flex-start}
   .auth-form{max-width:440px;margin:0 auto}
+  .auth-right .auth-form{margin:0 auto}
   .header-nav{display:none}
   .bottom-nav{display:block}
   .main{padding:16px 0 90px}
@@ -550,6 +557,13 @@ body.dark .adm-card{background:#1e293b;color:var(--text)}
   .filter-tabs{width:100%}
   .search-box{width:100%}
   .user-dropdown{right:8px;left:8px;width:auto;max-width:calc(100vw - 16px)}
+}
+@media (max-width:380px){
+  .auth-left{padding-inline:16px}
+  .auth-features{grid-template-columns:1fr}
+  .auth-feature{font-size:11px}
+  .auth-right{padding:20px 14px}
+  .role-option{padding:11px 8px}
 }
 @media (max-width:480px){
   .motor-grid{grid-template-columns:1fr}
